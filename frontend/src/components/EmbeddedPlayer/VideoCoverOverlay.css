@@ -1,0 +1,117 @@
+.video-cover-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+  user-select: none;
+}
+
+.video-cover-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.video-cover-idle {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.42);
+  font-size: 2rem;
+  pointer-events: none;
+}
+
+.video-cover-controls {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 10px;
+  background: linear-gradient(
+    to top,
+    rgba(14, 22, 31, 0.88) 0%,
+    rgba(14, 22, 31, 0.52) 72%,
+    rgba(14, 22, 31, 0) 100%
+  );
+}
+
+.video-cover-btn {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 50%;
+  background-color: rgba(25, 36, 48, 0.78);
+  color: #ffffff;
+  font-size: 0.8rem;
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.video-cover-btn:hover,
+.video-cover-btn:focus-visible {
+  border-color: #4caf50;
+  color: #4caf50;
+  background-color: rgba(25, 36, 48, 0.95);
+}
+
+.video-cover-time {
+  flex: 0 0 auto;
+  min-width: 2.65em;
+  font-size: 0.78rem;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.92);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.video-cover-seek {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 5px;
+  margin: 0;
+  border-radius: 999px;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  accent-color: #4caf50;
+}
+
+.video-cover-seek:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.video-cover-seek::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #4caf50;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+.video-cover-seek::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #4caf50;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}

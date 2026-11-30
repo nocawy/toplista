@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from "react";
 
 type YouTubePlayerState = {
   UNSTARTED?: number;
@@ -14,6 +14,11 @@ type YouTubePlayer = {
   loadPlaylist?: (playlist: string[], index?: number, startSeconds?: number) => void;
   stopVideo?: () => void;
   playVideo: () => void;
+  pauseVideo?: () => void;
+  seekTo?: (seconds: number, allowSeekAhead?: boolean) => void;
+  mute?: () => void;
+  unMute?: () => void;
+  isMuted?: () => boolean;
   destroy: () => void;
   getCurrentTime: () => number;
   getDuration: () => number;
@@ -28,6 +33,18 @@ export type PlaybackProgress = {
   currentTime: number;
   duration: number;
 };
+
+export type PlayerControlState = {
+  isPlaying: boolean;
+  isMuted: boolean;
+};
+
+export interface EmbeddedYouTubePlayerHandle {
+  play: () => void;
+  pause: () => void;
+  seekTo: (seconds: number) => void;
+  setMuted: (muted: boolean) => void;
+}
 
 type YouTubePlayerConstructor = new (
   element: HTMLElement,
@@ -169,18 +186,26 @@ interface EmbeddedYouTubePlayerProps {
   onNext?: () => void;
   onPrevious?: () => void;
   onPlaybackProgress?: (progress: PlaybackProgress) => void;
+  onControlStateChange?: (state: PlayerControlState) => void;
 }
 
-const EmbeddedYouTubePlayer: React.FC<EmbeddedYouTubePlayerProps> = ({
-  videoId,
-  trackKey,
-  canGoPrevious = false,
-  canGoNext = false,
-  onEnded,
-  onNext,
-  onPrevious,
-  onPlaybackProgress,
-}) => {
+const EmbeddedYouTubePlayer = forwardRef<
+  EmbeddedYouTubePlayerHandle,
+  EmbeddedYouTubePlayerProps
+>(function EmbeddedYouTubePlayer(
+  {
+    videoId,
+    trackKey,
+    canGoPrevious = false,
+    canGoNext = false,
+    onEnded,
+    onNext,
+    onPrevious,
+    onPlaybackProgress,
+    onControlStateChange,
+  },
+  ref
+) {
   const resolvedTrackKey = trackKey ?? videoId;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YouTubePlayer | null>(null);
@@ -189,6 +214,8 @@ const EmbeddedYouTubePlayer: React.FC<EmbeddedYouTubePlayerProps> = ({
   const onNextRef = useRef(onNext);
   const onPreviousRef = useRef(onPrevious);
   const onPlaybackProgressRef = useRef(onPlaybackProgress);
+  const onControlStateChangeRef = useRef(onControlStateChange);
+  const lastControlStateRef = useRef<PlayerControlState | null>(null);
   const videoIdRef = useRef(videoId);
   const trackKeyRef = useRef<string | number>(resolvedTrackKey);
   const canGoPreviousRef = useRef(canGoPrevious);
@@ -218,6 +245,71 @@ const EmbeddedYouTubePlayer: React.FC<EmbeddedYouTubePlayerProps> = ({
     onPlaybackProgressRef.current = onPlaybackProgress;
   }, [onPlaybackProgress]);
 
+  useEffect(() => {
+    onControlStateChangeRef.current = onControlStateChange;
+  }, [onControlStateChange]);
+
+  const emitControlState = useCallback((next: PlayerControlState) => {
+    const prev = lastControlStateRef.current;
+    if (prev && prev.isPlaying === next.isPlaying && prev.isMuted === next.isMuted) {
+      return;
+    }
+    lastControlStateRef.current = next;
+    onControlStateChangeRef.current?.(next);
+  }, []);
+
+  useImperativeHandle(ref, () => ({
+    play: () => {
+      const player = playerRef.current;
+      if (!player || !playerReadyRef.current) return;
+      player.playVideo();
+      emitControlState({
+        isPlaying: true,
+        isMuted: lastControlStateRef.current?.isMuted ?? Boolean(player.isMuted?.()),
+      });
+    },
+    pause: () => {
+      const player = playerRef.current;
+      if (!player || !playerReadyRef.current) return;
+      player.pauseVideo?.();
+      emitControlState({
+        isPlaying: false,
+        isMuted: lastControlStateRef.current?.isMuted ?? Boolean(player.isMuted?.()),
+      });
+    },
+    seekTo: (seconds: number) => {
+      const player = playerRef.current;
+      if (!player || !playerReadyRef.current) return;
+      const duration = player.getDuration?.() ?? 0;
+      const clamped = Math.max(0, duration > 0 ? Math.min(seconds, duration) : seconds);
+      player.seekTo?.(clamped, true);
+      if (
+        !swapPendingRef.current &&
+        !navigationDispatchedRef.current &&
+        isPlayerAtWindow(player, expectedWindowRef.current)
+      ) {
+        onPlaybackProgressRef.current?.({
+          videoId: expectedWindowRef.current.videoId,
+          currentTime: clamped,
+          duration,
+        });
+      }
+    },
+    setMuted: (muted: boolean) => {
+      const player = playerRef.current;
+      if (!player || !playerReadyRef.current) return;
+      if (muted) {
+        player.mute?.();
+      } else {
+        player.unMute?.();
+      }
+      emitControlState({
+        isPlaying: lastControlStateRef.current?.isPlaying ?? false,
+        isMuted: muted,
+      });
+    },
+  }));
+
   // Keep boundary flags fresh without reloading the playing video when the
   // user reorders songs in the ranking.
   canGoPreviousRef.current = canGoPrevious;
@@ -226,6 +318,24 @@ const EmbeddedYouTubePlayer: React.FC<EmbeddedYouTubePlayerProps> = ({
   useEffect(() => {
     let isMounted = true;
     const container = containerRef.current;
+
+    const readControlState = (
+      player: YouTubePlayer,
+      explicitState?: number
+    ): PlayerControlState => {
+      const playerState = (window as YouTubeWindow).YT?.PlayerState;
+      const state = explicitState ?? player.getPlayerState?.();
+      const isPlaying = Boolean(
+        playerState &&
+          (state === playerState.PLAYING || state === playerState.BUFFERING)
+      );
+      const isMuted = Boolean(player.isMuted?.());
+      return { isPlaying, isMuted };
+    };
+
+    const reportControlState = (player: YouTubePlayer, explicitState?: number) => {
+      emitControlState(readControlState(player, explicitState));
+    };
 
     const reportProgress = (player: YouTubePlayer) => {
       if (swapPendingRef.current || navigationDispatchedRef.current) return;
@@ -268,6 +378,7 @@ const EmbeddedYouTubePlayer: React.FC<EmbeddedYouTubePlayerProps> = ({
         swapPendingRef.current = false;
         player.playVideo();
         reportProgress(player);
+        reportControlState(player);
         return;
       }
 
@@ -301,6 +412,7 @@ const EmbeddedYouTubePlayer: React.FC<EmbeddedYouTubePlayerProps> = ({
         events: {
           onReady: (event) => {
             playerReadyRef.current = true;
+            reportControlState(event.target);
             const initialWindow = buildPlaylistWindow(
               videoIdRef.current,
               canGoPreviousRef.current,
@@ -324,6 +436,12 @@ const EmbeddedYouTubePlayer: React.FC<EmbeddedYouTubePlayerProps> = ({
               ) {
                 swapPendingRef.current = false;
                 reportProgress(player);
+                reportControlState(player, event.data);
+              } else if (
+                (event.data === playerState.PAUSED || event.data === playerState.CUED) &&
+                isPlayerAtWindow(player, expected)
+              ) {
+                reportControlState(player, event.data);
               }
               return;
             }
@@ -338,6 +456,7 @@ const EmbeddedYouTubePlayer: React.FC<EmbeddedYouTubePlayerProps> = ({
               const indexMatches = endedIndex === null || endedIndex === expected.currentIndex;
               if (endedId === expected.videoId && indexMatches) {
                 navigationDispatchedRef.current = true;
+                reportControlState(player, event.data);
                 onEndedRef.current();
               }
               return;
@@ -389,12 +508,17 @@ const EmbeddedYouTubePlayer: React.FC<EmbeddedYouTubePlayerProps> = ({
               }
             }
 
+            reportControlState(player, event.data);
             if (event.data === playerState.PLAYING || event.data === playerState.BUFFERING) {
               reportProgress(player);
             }
           },
           onError: () => {
             swapPendingRef.current = false;
+            emitControlState({
+              isPlaying: false,
+              isMuted: lastControlStateRef.current?.isMuted ?? false,
+            });
           },
         },
       });
@@ -405,6 +529,9 @@ const EmbeddedYouTubePlayer: React.FC<EmbeddedYouTubePlayerProps> = ({
       if (!player?.getCurrentTime) return;
       try {
         reportProgress(player);
+        if (!swapPendingRef.current && !navigationDispatchedRef.current) {
+          reportControlState(player);
+        }
       } catch {
         // Player can throw while a video is still swapping.
       }
@@ -413,12 +540,13 @@ const EmbeddedYouTubePlayer: React.FC<EmbeddedYouTubePlayerProps> = ({
     return () => {
       isMounted = false;
       playerReadyRef.current = false;
+      lastControlStateRef.current = null;
       window.clearInterval(progressTimer);
       playerRef.current?.destroy();
       playerRef.current = null;
       container?.replaceChildren();
     };
-  }, []);
+  }, [emitControlState]);
 
   useEffect(() => {
     const player = playerRef.current;
@@ -438,6 +566,6 @@ const EmbeddedYouTubePlayer: React.FC<EmbeddedYouTubePlayerProps> = ({
   }, [resolvedTrackKey, videoId]);
 
   return <div className="embedded-youtube-frame" ref={containerRef} />;
-};
+});
 
 export default EmbeddedYouTubePlayer;

@@ -1,6 +1,8 @@
 from unittest.mock import patch
 
+from django.contrib.auth.models import User
 from django.test import TestCase
+from rest_framework.test import APIClient
 
 from .models import Ranking
 from .serializers import RankingSerializer
@@ -16,6 +18,7 @@ class RankingSerializerTests(TestCase):
 
         self.assertEqual(ranking.name, "Concert Ranking")
         self.assertEqual(ranking.slug, "concert-ranking")
+        self.assertFalse(ranking.hide_video)
 
     def test_create_generates_unique_slug_on_collision(self):
         Ranking.objects.create(name="Concert Ranking", slug="concert-ranking")
@@ -33,6 +36,51 @@ class RankingSerializerTests(TestCase):
         ranking = serializer.save()
 
         self.assertEqual(ranking.slug, "live")
+
+    def test_create_accepts_hide_video_flag(self):
+        serializer = RankingSerializer(data={"name": "Oli", "hide_video": True})
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        ranking = serializer.save()
+
+        self.assertTrue(ranking.hide_video)
+        self.assertTrue(serializer.data["hide_video"])
+
+
+class RankingHideVideoApiTests(TestCase):
+    def test_authenticated_user_can_toggle_hide_video_on_ranking(self):
+        client = APIClient()
+        client.force_authenticate(User.objects.create_user(username="editor"))
+        ranking = Ranking.objects.create(name="Oli", slug="oli")
+
+        response = client.patch(
+            f"/api/rankings/{ranking.id}/",
+            {"hide_video": True},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["hide_video"])
+        ranking.refresh_from_db()
+        self.assertTrue(ranking.hide_video)
+
+        list_response = self.client.get("/api/rankings/")
+        self.assertEqual(list_response.status_code, 200)
+        oli_payload = next(item for item in list_response.json() if item["slug"] == "oli")
+        self.assertTrue(oli_payload["hide_video"])
+
+    def test_anonymous_user_cannot_update_hide_video(self):
+        ranking = Ranking.objects.create(name="Oli", slug="oli")
+
+        response = APIClient().patch(
+            f"/api/rankings/{ranking.id}/",
+            {"hide_video": True},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 401)
+        ranking.refresh_from_db()
+        self.assertFalse(ranking.hide_video)
 
 
 class YouTubeMetadataParserTests(TestCase):

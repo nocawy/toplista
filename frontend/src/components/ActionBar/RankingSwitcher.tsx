@@ -1,43 +1,28 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Ranking } from "../../api/utilRanking";
-import apiClient from "../../api/apiClient";
 import "./ActionBar.css";
 import { useRanking } from "../../contexts/RankingContext";
 import { useAuth } from "../../contexts/AuthContext";
 import CreateRankingDialog from "./CreateRankingDialog";
 
 interface RankingSwitcherProps {
+  rankings: Ranking[];
+  onRankingsChanged: () => Promise<void>;
   /** Slug of the ranking the playing queue belongs to, if a song is playing. */
   playingSlug: string | null;
 }
 
-const RankingSwitcher: React.FC<RankingSwitcherProps> = ({ playingSlug }) => {
-  const [rankings, setRankings] = useState<Ranking[]>([]);
+const RankingSwitcher: React.FC<RankingSwitcherProps> = ({
+  rankings,
+  onRankingsChanged,
+  playingSlug,
+}) => {
   const { currentSlug, setCurrentSlug } = useRanking();
   const { isLoggedIn } = useAuth();
   const [isCreateOpen, setIsCreateOpen] = useState<boolean>(false);
 
-  const loadRankings = useCallback(async () => {
-    try {
-      const resp = await apiClient.get<Ranking[]>("rankings/");
-      setRankings(resp.data);
-    } catch (error) {
-      console.error("Error loading rankings:", error);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadRankings();
-  }, [loadRankings]);
-
-  useEffect(() => {
-    if (rankings.length > 0 && !rankings.some((ranking) => ranking.slug === currentSlug)) {
-      setCurrentSlug(rankings[0].slug);
-    }
-  }, [currentSlug, rankings, setCurrentSlug]);
-
   const handleCreated = async (ranking: Ranking) => {
-    await loadRankings();
+    await onRankingsChanged();
     setCurrentSlug(ranking.slug);
   };
 

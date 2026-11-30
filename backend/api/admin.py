@@ -17,7 +17,8 @@ class SongLyricsAdmin(admin.ModelAdmin):
 
 @admin.register(Ranking)
 class RankingAdmin(admin.ModelAdmin):
-    list_display = ("name", "slug", "created_on")
+    list_display = ("name", "slug", "hide_video", "created_on")
+    list_filter = ("hide_video",)
     search_fields = ("name", "slug")
 
 

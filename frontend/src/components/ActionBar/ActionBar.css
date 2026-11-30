@@ -201,6 +201,16 @@
   padding: 6px 8px;
 }
 
+.ranking-dialog-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+
 .ranking-dialog-actions {
   display: flex;
   justify-content: flex-end;

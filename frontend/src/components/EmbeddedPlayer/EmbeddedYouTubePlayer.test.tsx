@@ -1,5 +1,8 @@
+import React, { createRef } from "react";
 import { act, cleanup, render } from "@testing-library/react";
-import EmbeddedYouTubePlayer from "./EmbeddedYouTubePlayer";
+import EmbeddedYouTubePlayer, {
+  type EmbeddedYouTubePlayerHandle,
+} from "./EmbeddedYouTubePlayer";
 
 type PlayerInstance = {
   videoId: string;
@@ -7,10 +10,17 @@ type PlayerInstance = {
   playlistIndex: number;
   currentTime: number;
   duration: number;
+  playerState: number;
+  muted: boolean;
   loadVideoById: jest.Mock;
   loadPlaylist: jest.Mock;
   stopVideo: jest.Mock;
   playVideo: jest.Mock;
+  pauseVideo: jest.Mock;
+  seekTo: jest.Mock;
+  mute: jest.Mock;
+  unMute: jest.Mock;
+  isMuted: () => boolean;
   destroy: jest.Mock;
   getCurrentTime: () => number;
   getDuration: () => number;
@@ -49,6 +59,8 @@ function installYouTubeApi() {
     instance.playlistIndex = -1;
     instance.currentTime = 0;
     instance.duration = 180;
+    instance.playerState = PlayerState.PLAYING;
+    instance.muted = false;
     instance.loadVideoById = jest.fn((videoId: string) => {
       instance.videoId = videoId;
       instance.playlist = null;
@@ -60,15 +72,31 @@ function installYouTubeApi() {
       instance.videoId = playlist[index] ?? instance.videoId;
     });
     instance.stopVideo = jest.fn();
-    instance.playVideo = jest.fn();
+    instance.playVideo = jest.fn(() => {
+      instance.playerState = PlayerState.PLAYING;
+    });
+    instance.pauseVideo = jest.fn(() => {
+      instance.playerState = PlayerState.PAUSED;
+    });
+    instance.seekTo = jest.fn((seconds: number) => {
+      instance.currentTime = seconds;
+    });
+    instance.mute = jest.fn(() => {
+      instance.muted = true;
+    });
+    instance.unMute = jest.fn(() => {
+      instance.muted = false;
+    });
+    instance.isMuted = () => instance.muted;
     instance.destroy = jest.fn();
     instance.getCurrentTime = () => instance.currentTime;
     instance.getDuration = () => instance.duration;
-    instance.getPlayerState = () => PlayerState.PLAYING;
+    instance.getPlayerState = () => instance.playerState;
     instance.getVideoData = () => ({ video_id: instance.videoId });
     instance.getPlaylist = () => instance.playlist;
     instance.getPlaylistIndex = () => instance.playlistIndex;
     instance.emitState = (state: number) => {
+      instance.playerState = state;
       options.events?.onStateChange?.({ data: state, target: instance });
     };
     instance.completeLoad = (videoId: string) => {
@@ -428,4 +456,73 @@ test("reloads when trackKey changes even if two adjacent songs share a videoId",
     ["videoAAAAAAA", "videoAAAAAAA", "videoAAAAAAA"],
     1
   );
+});
+
+test("exposes play, pause, seek, and mute controls and reports control state changes", async () => {
+  const playerRef = createRef<EmbeddedYouTubePlayerHandle>();
+  const onControlStateChange = jest.fn();
+  const onPlaybackProgress = jest.fn();
+
+  render(
+    <EmbeddedYouTubePlayer
+      ref={playerRef}
+      videoId="videoAAAAAAA"
+      onEnded={jest.fn()}
+      onPlaybackProgress={onPlaybackProgress}
+      onControlStateChange={onControlStateChange}
+    />
+  );
+  await flushPlayer();
+
+  const player = instances[0];
+  expect(onControlStateChange).toHaveBeenLastCalledWith({
+    isPlaying: true,
+    isMuted: false,
+  });
+
+  act(() => {
+    playerRef.current?.pause();
+  });
+  expect(player.pauseVideo).toHaveBeenCalledTimes(1);
+  expect(onControlStateChange).toHaveBeenLastCalledWith({
+    isPlaying: false,
+    isMuted: false,
+  });
+
+  act(() => {
+    playerRef.current?.play();
+  });
+  expect(player.playVideo).toHaveBeenCalledTimes(2);
+  expect(onControlStateChange).toHaveBeenLastCalledWith({
+    isPlaying: true,
+    isMuted: false,
+  });
+
+  act(() => {
+    playerRef.current?.seekTo(65);
+  });
+  expect(player.seekTo).toHaveBeenCalledWith(65, true);
+  expect(onPlaybackProgress).toHaveBeenLastCalledWith({
+    videoId: "videoAAAAAAA",
+    currentTime: 65,
+    duration: 180,
+  });
+
+  act(() => {
+    playerRef.current?.setMuted(true);
+  });
+  expect(player.mute).toHaveBeenCalledTimes(1);
+  expect(onControlStateChange).toHaveBeenLastCalledWith({
+    isPlaying: true,
+    isMuted: true,
+  });
+
+  act(() => {
+    playerRef.current?.setMuted(false);
+  });
+  expect(player.unMute).toHaveBeenCalledTimes(1);
+  expect(onControlStateChange).toHaveBeenLastCalledWith({
+    isPlaying: true,
+    isMuted: false,
+  });
 });

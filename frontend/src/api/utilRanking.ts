@@ -8,6 +8,7 @@ export interface Ranking {
   id: number;
   name: string;
   slug: string;
+  hide_video?: boolean;
   created_on: string;
 }
 

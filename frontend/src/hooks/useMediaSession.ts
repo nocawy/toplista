@@ -5,23 +5,26 @@ type MediaSessionAction = "previoustrack" | "nexttrack";
 
 interface UseMediaSessionOptions {
   currentSong: Song | null;
+  hideArtwork?: boolean;
   canGoNext: boolean;
   canGoPrevious: boolean;
   onNext: () => void;
   onPrevious: () => void;
 }
 
-function buildMetadata(song: Song): MediaMetadata {
+function buildMetadata(song: Song, hideArtwork: boolean): MediaMetadata {
   return new MediaMetadata({
     title: song.s_title,
     artist: song.s_artist ?? "",
-    artwork: [
-      {
-        src: `https://img.youtube.com/vi/${song.s_yt_id}/mqdefault.jpg`,
-        sizes: "320x180",
-        type: "image/jpeg",
-      },
-    ],
+    artwork: hideArtwork
+      ? []
+      : [
+          {
+            src: `https://img.youtube.com/vi/${song.s_yt_id}/mqdefault.jpg`,
+            sizes: "320x180",
+            type: "image/jpeg",
+          },
+        ],
   });
 }
 
@@ -35,6 +38,7 @@ function setTrackHandler(action: MediaSessionAction, handler: (() => void) | nul
 
 export function useMediaSession({
   currentSong,
+  hideArtwork = false,
   canGoNext,
   canGoPrevious,
   onNext,
@@ -58,7 +62,7 @@ export function useMediaSession({
       return;
     }
 
-    navigator.mediaSession.metadata = buildMetadata(currentSong);
+    navigator.mediaSession.metadata = buildMetadata(currentSong, hideArtwork);
 
     setTrackHandler(
       "previoustrack",
@@ -83,7 +87,7 @@ export function useMediaSession({
       setTrackHandler("previoustrack", null);
       setTrackHandler("nexttrack", null);
     };
-  }, [currentSong, canGoNext, canGoPrevious]);
+  }, [currentSong, hideArtwork, canGoNext, canGoPrevious]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
