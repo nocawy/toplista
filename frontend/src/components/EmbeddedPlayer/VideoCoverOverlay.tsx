@@ -153,7 +153,13 @@ const VideoCoverOverlay: React.FC<VideoCoverOverlayProps> = ({
       </svg>
 
       {hasSong ? (
-        <div className="video-cover-controls" role="group" aria-label="Audio controls">
+        <>
+          <div
+            className="video-cover-surface"
+            data-testid="video-cover-surface"
+            onClick={onTogglePlayPause}
+          />
+          <div className="video-cover-controls" role="group" aria-label="Audio controls">
           <button
             type="button"
             className="video-cover-btn"
@@ -209,6 +215,7 @@ const VideoCoverOverlay: React.FC<VideoCoverOverlayProps> = ({
             <FontAwesomeIcon icon={isMuted ? faVolumeXmark : faVolumeHigh} />
           </button>
         </div>
+        </>
       ) : (
         <div className="video-cover-idle" aria-hidden="true">
           <FontAwesomeIcon icon={faPlay} />

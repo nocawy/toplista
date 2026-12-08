@@ -31,9 +31,16 @@
   pointer-events: none;
 }
 
-.video-cover-controls {
+.video-cover-surface {
   position: relative;
   z-index: 1;
+  flex: 1 1 auto;
+  width: 100%;
+}
+
+.video-cover-controls {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: 8px;

@@ -10,6 +10,7 @@ test("formats playback times for minutes and hours", () => {
 });
 
 test("hides audio controls when no song is playing", () => {
+  const onTogglePlayPause = jest.fn();
   render(
     <VideoCoverOverlay
       hasSong={false}
@@ -17,14 +18,17 @@ test("hides audio controls when no song is playing", () => {
       isMuted={false}
       currentTimeSeconds={0}
       durationSeconds={null}
-      onTogglePlayPause={jest.fn()}
+      onTogglePlayPause={onTogglePlayPause}
       onSeek={jest.fn()}
       onToggleMute={jest.fn()}
     />
   );
 
   expect(screen.getByTestId("video-cover-overlay")).toBeInTheDocument();
+  expect(screen.queryByTestId("video-cover-surface")).not.toBeInTheDocument();
   expect(screen.queryByRole("group", { name: /audio controls/i })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByTestId("video-cover-overlay"));
+  expect(onTogglePlayPause).not.toHaveBeenCalled();
 });
 
 test("controls playback, seeking, and mute from the overlay", () => {
@@ -51,13 +55,18 @@ test("controls playback, seeking, and mute from the overlay", () => {
   fireEvent.click(screen.getByRole("button", { name: "Pause" }));
   expect(onTogglePlayPause).toHaveBeenCalledTimes(1);
 
+  fireEvent.click(screen.getByTestId("video-cover-surface"));
+  expect(onTogglePlayPause).toHaveBeenCalledTimes(2);
+
   fireEvent.change(screen.getByRole("slider", { name: /seek audio/i }), {
     target: { value: "90" },
   });
   expect(onSeek).toHaveBeenCalledWith(90);
+  expect(onTogglePlayPause).toHaveBeenCalledTimes(2);
 
   fireEvent.click(screen.getByRole("button", { name: "Mute" }));
   expect(onToggleMute).toHaveBeenCalledTimes(1);
+  expect(onTogglePlayPause).toHaveBeenCalledTimes(2);
 
   rerender(
     <VideoCoverOverlay
@@ -74,4 +83,7 @@ test("controls playback, seeking, and mute from the overlay", () => {
 
   expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Unmute" })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByTestId("video-cover-surface"));
+  expect(onTogglePlayPause).toHaveBeenCalledTimes(3);
 });
