@@ -526,3 +526,76 @@ test("exposes play, pause, seek, and mute controls and reports control state cha
     isMuted: false,
   });
 });
+
+test("does not flicker control state while waiting for YouTube to confirm play, pause, or mute", async () => {
+  const playerRef = createRef<EmbeddedYouTubePlayerHandle>();
+  const onControlStateChange = jest.fn();
+
+  render(
+    <EmbeddedYouTubePlayer
+      ref={playerRef}
+      videoId="videoAAAAAAA"
+      onEnded={jest.fn()}
+      onControlStateChange={onControlStateChange}
+    />
+  );
+  await flushPlayer();
+
+  const player = instances[0];
+  // Simulate YouTube's async cross-origin iframe delay: methods don't update
+  // getPlayerState()/isMuted() until the iframe posts back later.
+  player.pauseVideo.mockImplementation(() => {});
+  player.playVideo.mockImplementation(() => {});
+  player.mute.mockImplementation(() => {});
+  onControlStateChange.mockClear();
+
+  act(() => {
+    playerRef.current?.pause();
+    jest.advanceTimersByTime(500);
+    player.emitState(PlayerState.PAUSED);
+  });
+  expect(onControlStateChange).toHaveBeenCalledTimes(1);
+  expect(onControlStateChange).toHaveBeenCalledWith({
+    isPlaying: false,
+    isMuted: false,
+  });
+
+  onControlStateChange.mockClear();
+  act(() => {
+    playerRef.current?.play();
+    jest.advanceTimersByTime(500);
+    player.emitState(PlayerState.PLAYING);
+  });
+  expect(onControlStateChange).toHaveBeenCalledTimes(1);
+  expect(onControlStateChange).toHaveBeenCalledWith({
+    isPlaying: true,
+    isMuted: false,
+  });
+
+  onControlStateChange.mockClear();
+  act(() => {
+    playerRef.current?.setMuted(true);
+    jest.advanceTimersByTime(500);
+    player.muted = true;
+    jest.advanceTimersByTime(250);
+  });
+  expect(onControlStateChange).toHaveBeenCalledTimes(1);
+  expect(onControlStateChange).toHaveBeenCalledWith({
+    isPlaying: true,
+    isMuted: true,
+  });
+
+  // If a play command never takes effect (e.g. blocked autoplay), reconcile after settling.
+  act(() => {
+    player.emitState(PlayerState.PAUSED);
+  });
+  onControlStateChange.mockClear();
+  act(() => {
+    playerRef.current?.play();
+    jest.advanceTimersByTime(1250);
+  });
+  expect(onControlStateChange).toHaveBeenLastCalledWith({
+    isPlaying: false,
+    isMuted: true,
+  });
+});

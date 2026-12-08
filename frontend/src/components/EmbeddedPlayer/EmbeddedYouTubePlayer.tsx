@@ -136,6 +136,29 @@ type PlaylistWindow = {
   videoId: string;
 };
 
+type PendingBoolean = {
+  value: boolean;
+  expiresAt: number;
+};
+
+// Cross-origin YT.Player commands (playVideo/pauseVideo/mute) update
+// getPlayerState()/isMuted() asynchronously; hold the optimistic value
+// briefly until the iframe confirms it so the 250ms poll doesn't flicker.
+const CONTROL_COMMAND_SETTLE_MS = 1000;
+
+function resolvePendingFlag(
+  pendingRef: React.MutableRefObject<PendingBoolean | null>,
+  actual: boolean
+): boolean {
+  const pending = pendingRef.current;
+  if (!pending) return actual;
+  if (actual === pending.value || Date.now() >= pending.expiresAt) {
+    pendingRef.current = null;
+    return actual;
+  }
+  return pending.value;
+}
+
 // Build a 1-to-3 item playlist repeating the current video ID as prev/next
 // tripwire slots. Repeating the current video avoids two YouTube API pitfalls:
 // 1. Deleted/unavailable neighbor IDs get stripped by YouTube before `index`
@@ -216,6 +239,8 @@ const EmbeddedYouTubePlayer = forwardRef<
   const onPlaybackProgressRef = useRef(onPlaybackProgress);
   const onControlStateChangeRef = useRef(onControlStateChange);
   const lastControlStateRef = useRef<PlayerControlState | null>(null);
+  const pendingPlayStateRef = useRef<PendingBoolean | null>(null);
+  const pendingMuteStateRef = useRef<PendingBoolean | null>(null);
   const videoIdRef = useRef(videoId);
   const trackKeyRef = useRef<string | number>(resolvedTrackKey);
   const canGoPreviousRef = useRef(canGoPrevious);
@@ -262,6 +287,10 @@ const EmbeddedYouTubePlayer = forwardRef<
     play: () => {
       const player = playerRef.current;
       if (!player || !playerReadyRef.current) return;
+      pendingPlayStateRef.current = {
+        value: true,
+        expiresAt: Date.now() + CONTROL_COMMAND_SETTLE_MS,
+      };
       player.playVideo();
       emitControlState({
         isPlaying: true,
@@ -271,6 +300,10 @@ const EmbeddedYouTubePlayer = forwardRef<
     pause: () => {
       const player = playerRef.current;
       if (!player || !playerReadyRef.current) return;
+      pendingPlayStateRef.current = {
+        value: false,
+        expiresAt: Date.now() + CONTROL_COMMAND_SETTLE_MS,
+      };
       player.pauseVideo?.();
       emitControlState({
         isPlaying: false,
@@ -298,6 +331,10 @@ const EmbeddedYouTubePlayer = forwardRef<
     setMuted: (muted: boolean) => {
       const player = playerRef.current;
       if (!player || !playerReadyRef.current) return;
+      pendingMuteStateRef.current = {
+        value: muted,
+        expiresAt: Date.now() + CONTROL_COMMAND_SETTLE_MS,
+      };
       if (muted) {
         player.mute?.();
       } else {
@@ -325,12 +362,15 @@ const EmbeddedYouTubePlayer = forwardRef<
     ): PlayerControlState => {
       const playerState = (window as YouTubeWindow).YT?.PlayerState;
       const state = explicitState ?? player.getPlayerState?.();
-      const isPlaying = Boolean(
+      const actualIsPlaying = Boolean(
         playerState &&
           (state === playerState.PLAYING || state === playerState.BUFFERING)
       );
-      const isMuted = Boolean(player.isMuted?.());
-      return { isPlaying, isMuted };
+      const actualIsMuted = Boolean(player.isMuted?.());
+      return {
+        isPlaying: resolvePendingFlag(pendingPlayStateRef, actualIsPlaying),
+        isMuted: resolvePendingFlag(pendingMuteStateRef, actualIsMuted),
+      };
     };
 
     const reportControlState = (player: YouTubePlayer, explicitState?: number) => {
@@ -356,6 +396,7 @@ const EmbeddedYouTubePlayer = forwardRef<
     ) => {
       expectedWindowRef.current = target;
       navigationDispatchedRef.current = false;
+      pendingPlayStateRef.current = null;
 
       if (target.playlist.length > 1 && player.loadPlaylist) {
         swapPendingRef.current = true;
@@ -456,6 +497,7 @@ const EmbeddedYouTubePlayer = forwardRef<
               const indexMatches = endedIndex === null || endedIndex === expected.currentIndex;
               if (endedId === expected.videoId && indexMatches) {
                 navigationDispatchedRef.current = true;
+                pendingPlayStateRef.current = null;
                 reportControlState(player, event.data);
                 onEndedRef.current();
               }
@@ -515,6 +557,7 @@ const EmbeddedYouTubePlayer = forwardRef<
           },
           onError: () => {
             swapPendingRef.current = false;
+            pendingPlayStateRef.current = null;
             emitControlState({
               isPlaying: false,
               isMuted: lastControlStateRef.current?.isMuted ?? false,
@@ -541,6 +584,8 @@ const EmbeddedYouTubePlayer = forwardRef<
       isMounted = false;
       playerReadyRef.current = false;
       lastControlStateRef.current = null;
+      pendingPlayStateRef.current = null;
+      pendingMuteStateRef.current = null;
       window.clearInterval(progressTimer);
       playerRef.current?.destroy();
       playerRef.current = null;

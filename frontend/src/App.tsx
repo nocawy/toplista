@@ -1,12 +1,15 @@
 import "./App.css";
-import React, { useRef } from "react";
+import React, { useRef, useState } from "react";
 import SongList, { SongListHandle } from "./components/SongList";
 import useSongs from "./hooks/useSongs";
 import { useRankings } from "./hooks/useRankings";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { useRanking } from "./contexts/RankingContext";
 import Footer from "./components/Footer";
-import EmbeddedPlayerPanel from "./components/EmbeddedPlayer/EmbeddedPlayerPanel";
+import EmbeddedPlayerPanel, {
+  type EmbeddedPlayerPanelHandle,
+} from "./components/EmbeddedPlayer/EmbeddedPlayerPanel";
+import type { Song } from "./components/Song";
 import { useAutoScrollToSong } from "./hooks/useAutoScrollToSong";
 import { useMediaSession } from "./hooks/useMediaSession";
 import { usePlaybackQueue } from "./hooks/usePlaybackQueue";
@@ -23,6 +26,8 @@ function AppContent() {
     isSavingHideVideo,
   } = useRankings(isLoggedIn);
   const songListRef = useRef<SongListHandle>(null);
+  const playerPanelRef = useRef<EmbeddedPlayerPanelHandle>(null);
+  const [isPlayerPlaying, setIsPlayerPlaying] = useState(false);
   const {
     queueMode,
     queuedSongIds,
@@ -88,9 +93,33 @@ function AppContent() {
     }
   };
 
+  const isPlaybackActive = currentDisplaySong !== null && isPlayerPlaying;
+
+  const handlePlaySong = (song: Song) => {
+    const isSameSong = currentDisplaySong?.id === song.id;
+    if (isSameSong && isPlaybackActive) {
+      playerPanelRef.current?.pause();
+      return;
+    }
+    playSong(song);
+    if (isSameSong) {
+      playerPanelRef.current?.play();
+    }
+  };
+
+  const handlePlayRandom = (selectedSongs: Song[]) => {
+    const isSameFirstSong =
+      selectedSongs.length > 0 && currentDisplaySong?.id === selectedSongs[0].id;
+    startRandomQueue(selectedSongs);
+    if (isSameFirstSong) {
+      playerPanelRef.current?.play();
+    }
+  };
+
   return (
     <>
       <EmbeddedPlayerPanel
+        ref={playerPanelRef}
         currentSong={currentDisplaySong}
         songs={visibleSongs}
         rankings={rankings}
@@ -102,7 +131,7 @@ function AppContent() {
         onNext={playNext}
         onPrevious={playPrevious}
         onFocusPlayingSong={focusPlayingSong}
-        onPlayRandom={startRandomQueue}
+        onPlayRandom={handlePlayRandom}
         onClearQueue={clearQueue}
         canGoNext={canGoNext}
         canGoPrevious={canGoPrevious}
@@ -112,6 +141,7 @@ function AppContent() {
         hideVideoTooltip={hideVideoTooltip}
         canToggleHideVideo={canToggleHideVideo}
         onToggleHideVideo={handleToggleHideVideo}
+        onPlayingChange={setIsPlayerPlaying}
       />
       <SongList
         ref={songListRef}
@@ -124,7 +154,8 @@ function AppContent() {
         queueMode={queueMode}
         queuedSongIds={queuedSongIds}
         currentSongId={currentDisplaySong?.id ?? null}
-        onPlaySong={playSong}
+        isPlaybackActive={isPlaybackActive}
+        onPlaySong={handlePlaySong}
       />
     </>
   );

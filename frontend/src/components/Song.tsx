@@ -9,6 +9,8 @@ import "./Song.css";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faEdit,
+  faPause,
+  faPlay,
   faSave,
   faTimes,
   faTrashAlt,
@@ -43,6 +45,7 @@ interface SongProps {
   refreshSongs: (slug?: string) => Promise<Song[] | null>;
   isQueued?: boolean;
   isCurrentlyPlaying?: boolean;
+  isActivelyPlaying?: boolean;
   onPlaySong: (song: Song) => void;
 }
 
@@ -54,6 +57,7 @@ const SongComponent: React.FC<SongProps> = ({
   refreshSongs,
   isQueued = false,
   isCurrentlyPlaying = false,
+  isActivelyPlaying = false,
   onPlaySong,
 }) => {
   const { isLoggedIn } = useAuth();
@@ -257,11 +261,12 @@ const SongComponent: React.FC<SongProps> = ({
           <td>
             <button
               type="button"
-              className="play-link"
+              className={`play-link${isActivelyPlaying ? " is-playing" : ""}`}
               onClick={() => onPlaySong(song)}
-              aria-label={`Play ${song.s_title}`}
+              aria-label={isActivelyPlaying ? `Pause ${song.s_title}` : `Play ${song.s_title}`}
+              title={isActivelyPlaying ? `Pause ${song.s_title}` : `Play ${song.s_title}`}
             >
-              &#x23F5;{/* ⏵ */}
+              <FontAwesomeIcon icon={isActivelyPlaying ? faPause : faPlay} />
             </button>
           </td>
           <td className="youtube-link-column">

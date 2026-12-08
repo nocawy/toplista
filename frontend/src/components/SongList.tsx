@@ -34,6 +34,7 @@ interface SongListProps {
   queueMode: QueueMode;
   queuedSongIds?: number[];
   currentSongId?: number | null;
+  isPlaybackActive?: boolean;
   onPlaySong: (song: Song) => void;
 }
 
@@ -52,6 +53,7 @@ const SongList = forwardRef<SongListHandle, SongListProps>(function SongList(
     queueMode,
     queuedSongIds,
     currentSongId,
+    isPlaybackActive = false,
     onPlaySong,
   },
   ref
@@ -166,6 +168,7 @@ const SongList = forwardRef<SongListHandle, SongListProps>(function SongList(
                     refreshSongs={refreshSongs}
                     isQueued={queueMode === "random" && (queuedSongIds?.includes(song.id) ?? false)}
                     isCurrentlyPlaying={currentSongId === song.id}
+                    isActivelyPlaying={currentSongId === song.id && isPlaybackActive}
                     onPlaySong={onPlaySong}
                   />
                 ))}

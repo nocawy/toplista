@@ -182,3 +182,98 @@ test("toggles video visibility for the current session without calling the API w
   expect(screen.getByTestId("video-cover-overlay")).toBeInTheDocument();
   expect(mockedPatch).not.toHaveBeenCalled();
 });
+
+test("toggles pause and resume from the ranking row button and the overlay surface", async () => {
+  const PlayerState = { UNSTARTED: -1, ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3 };
+  const playVideo = jest.fn();
+  const pauseVideo = jest.fn();
+  const loadVideoById = jest.fn();
+  let state = PlayerState.PLAYING;
+
+  function FakeYTPlayer(
+    this: Record<string, unknown>,
+    _element: HTMLElement,
+    options: {
+      videoId: string;
+      events?: {
+        onReady?: (event: { target: Record<string, unknown> }) => void;
+      };
+    }
+  ) {
+    playVideo.mockImplementation(() => {
+      state = PlayerState.PLAYING;
+    });
+    pauseVideo.mockImplementation(() => {
+      state = PlayerState.PAUSED;
+    });
+    const instance: Record<string, unknown> = {
+      loadVideoById,
+      playVideo,
+      pauseVideo,
+      destroy: jest.fn(),
+      getCurrentTime: () => 45,
+      getDuration: () => 180,
+      getPlayerState: () => state,
+      getVideoData: () => ({ video_id: options.videoId }),
+      isMuted: () => false,
+    };
+    Object.assign(this, instance);
+    options.events?.onReady?.({ target: this });
+  }
+
+  (window as unknown as { YT?: unknown }).YT = {
+    Player: FakeYTPlayer,
+    PlayerState,
+  };
+
+  const { unmount } = render(
+    <RankingProvider>
+      <App />
+    </RankingProvider>
+  );
+
+  try {
+    fireEvent.click(await screen.findByRole("tab", { name: "Oli" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Play Happy Song" }));
+
+    await screen.findByRole("button", { name: "Pause" });
+    expect(screen.getByRole("button", { name: "Pause Happy Song" })).toBeInTheDocument();
+    expect(playVideo).toHaveBeenCalledTimes(1);
+
+    // Clicking the active row button again pauses playback and switches back to Play.
+    fireEvent.click(screen.getByRole("button", { name: "Pause Happy Song" }));
+    expect(pauseVideo).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Play Happy Song" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
+
+    // Clicking the same row button resumes without reloading the video.
+    fireEvent.click(screen.getByRole("button", { name: "Play Happy Song" }));
+    expect(playVideo).toHaveBeenCalledTimes(2);
+    expect(loadVideoById).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Pause Happy Song" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
+
+    // Pausing via the overlay button updates the row icon too, and row Play resumes it.
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    expect(pauseVideo).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: "Play Happy Song" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Play Happy Song" }));
+    expect(playVideo).toHaveBeenCalledTimes(3);
+    expect(screen.getByRole("button", { name: "Pause Happy Song" })).toBeInTheDocument();
+
+    // Clicking the overlay picture surface pauses and resumes like YouTube.
+    fireEvent.click(screen.getByTestId("video-cover-surface"));
+    expect(pauseVideo).toHaveBeenCalledTimes(3);
+    expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Play Happy Song" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("video-cover-surface"));
+    expect(playVideo).toHaveBeenCalledTimes(4);
+    expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pause Happy Song" })).toBeInTheDocument();
+  } finally {
+    unmount();
+    delete (window as unknown as { YT?: unknown }).YT;
+  }
+});

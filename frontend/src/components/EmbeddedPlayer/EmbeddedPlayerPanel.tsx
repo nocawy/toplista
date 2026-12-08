@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { forwardRef, useImperativeHandle, useRef, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faCrosshairs,
@@ -46,6 +46,12 @@ interface EmbeddedPlayerPanelProps {
   hideVideoTooltip: string;
   canToggleHideVideo: boolean;
   onToggleHideVideo: () => void;
+  onPlayingChange?: (isPlaying: boolean) => void;
+}
+
+export interface EmbeddedPlayerPanelHandle {
+  play: () => void;
+  pause: () => void;
 }
 
 interface PlaybackState {
@@ -54,29 +60,36 @@ interface PlaybackState {
   duration: number | null;
 }
 
-const EmbeddedPlayerPanel: React.FC<EmbeddedPlayerPanelProps> = ({
-  currentSong,
-  songs,
-  rankings,
-  refreshSongs,
-  onRankingsChanged,
-  queueMode,
-  playbackPositionLabel,
-  onEnded,
-  onNext,
-  onPrevious,
-  onFocusPlayingSong,
-  onPlayRandom,
-  onClearQueue,
-  canGoNext,
-  canGoPrevious,
-  canFocusPlayingSong,
-  playingSlug,
-  isVideoHidden,
-  hideVideoTooltip,
-  canToggleHideVideo,
-  onToggleHideVideo,
-}) => {
+const EmbeddedPlayerPanel = forwardRef<
+  EmbeddedPlayerPanelHandle,
+  EmbeddedPlayerPanelProps
+>(function EmbeddedPlayerPanel(
+  {
+    currentSong,
+    songs,
+    rankings,
+    refreshSongs,
+    onRankingsChanged,
+    queueMode,
+    playbackPositionLabel,
+    onEnded,
+    onNext,
+    onPrevious,
+    onFocusPlayingSong,
+    onPlayRandom,
+    onClearQueue,
+    canGoNext,
+    canGoPrevious,
+    canFocusPlayingSong,
+    playingSlug,
+    isVideoHidden,
+    hideVideoTooltip,
+    canToggleHideVideo,
+    onToggleHideVideo,
+    onPlayingChange,
+  },
+  ref
+) {
   const { isLoggedIn } = useAuth();
   const showQueueCounter = queueMode === "random";
   const currentVideoId = currentSong?.s_yt_id ?? null;
@@ -95,6 +108,20 @@ const EmbeddedPlayerPanel: React.FC<EmbeddedPlayerPanelProps> = ({
       ? playback
       : { videoId: currentVideoId, currentTime: 0, duration: null };
   const isPlaying = currentSong !== null && controlState.isPlaying;
+
+  const handleControlStateChange = (nextState: PlayerControlState) => {
+    setControlState(nextState);
+    onPlayingChange?.(nextState.isPlaying);
+  };
+
+  useImperativeHandle(ref, () => ({
+    play: () => {
+      playerRef.current?.play();
+    },
+    pause: () => {
+      playerRef.current?.pause();
+    },
+  }));
 
   const handleTogglePlayPause = () => {
     if (isPlaying) {
@@ -204,7 +231,7 @@ const EmbeddedPlayerPanel: React.FC<EmbeddedPlayerPanelProps> = ({
               onEnded={onEnded}
               onNext={onNext}
               onPrevious={onPrevious}
-              onControlStateChange={setControlState}
+              onControlStateChange={handleControlStateChange}
               onPlaybackProgress={({ videoId, currentTime: time, duration: videoDuration }) => {
                 if (videoId !== currentSong.s_yt_id) return;
                 setPlayback({
@@ -235,6 +262,6 @@ const EmbeddedPlayerPanel: React.FC<EmbeddedPlayerPanelProps> = ({
       </div>
     </header>
   );
-};
+});
 
 export default EmbeddedPlayerPanel;

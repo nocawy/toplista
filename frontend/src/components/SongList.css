@@ -53,19 +53,26 @@ tr:nth-child(odd) {
   cursor: grabbing;
 }
 
-/* Play ⏵ link */
+/* Play / pause button in ranking row */
 .play-link {
   display: inline-flex;
+  align-items: center;
   justify-content: center;
   border: 0;
   border-radius: 3px;
   background: transparent;
   min-width: 28px;
+  min-height: 1.25em;
   color: black;
   text-decoration: none;
-  font: inherit;
-  padding: 0;
+  font-size: 0.78em;
+  line-height: 1;
+  padding: 2px 0;
   cursor: pointer;
+}
+
+.play-link.is-playing {
+  color: #4caf50;
 }
 
 .play-link:hover,
